@@ -54,7 +54,6 @@
     };
     umbriel.enable = true;
     discord.enable = true;
-    appimage.enable = true;
     neovim.enable = true;
     proton-vpn.enable = true;
     opencode = {

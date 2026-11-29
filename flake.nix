@@ -96,6 +96,9 @@
             home-manager = {
               useGlobalPkgs = true;
               useUserPackages = true;
+              # Apps/GUIs rewrite files like mimeapps.list; back them up
+              # instead of failing activation.
+              backupFileExtension = "hm-backup";
               # Auto-load every modules/home/* module into the user config,
               # mirroring snowfall-lib's module discovery.
               sharedModules = [

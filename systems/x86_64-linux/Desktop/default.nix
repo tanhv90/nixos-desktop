@@ -33,6 +33,7 @@
       enable = true;
       tokenFile = config.sops.secrets."cloudflared/tunnel_token".path;
     };
+    appimage.enable = true;
     cups.enable = true;
     ssh.enable = true;
     sunshine.enable = true;
@@ -49,6 +50,12 @@
     efi.canTouchEfiVariables = true;
     efi.efiSysMountPoint = "/boot";
   };
+
+  # Kernel: newest stable mainline instead of nixpkgs' default LTS (6.18).
+  # linuxPackages_latest tracks the latest upstream stable release; use
+  # linuxPackages_testing for mainline RCs. The NVIDIA modules are rebuilt
+  # against whatever kernel is selected here, so they follow automatically.
+  boot.kernelPackages = pkgs.linuxPackages_latest;
 
   # Networking
   networking = {

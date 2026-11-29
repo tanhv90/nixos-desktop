@@ -20,11 +20,9 @@ in
   # bound to what is actually installed here (wezterm, Mandara's launcher)
   # instead of the upstream defaults (kitty, Noctalia).
   config = lib.mkIf cfg.enable {
-    # Folders open in COSMIC Files (also what Mod+E launches).
-    xdg.mimeApps = {
-      enable = true;
-      defaultApplications."inode/directory" = "com.system76.CosmicFiles.desktop";
-    };
+    # Default apps (mimeapps.list) are intentionally NOT managed by Home
+    # Manager: Mandara Studio → Applications → Defaults writes that file, and
+    # a store symlink would make it fail with "Read-only file system".
 
     xdg.configFile."umbriel/config.toml".text = ''
       # Managed by Home Manager: modules/home/umbriel/default.nix
@@ -72,8 +70,6 @@ in
 
       # Focus and movement
       "Mod+Left" = "window-focus-left"
-      "Mod+Down" = "window-focus-down"
-      "Mod+Up" = "window-focus-up"
       "Mod+Right" = "window-focus-right"
       "Mod+H" = "window-focus-left"
       "Mod+J" = "window-focus-down"
@@ -116,6 +112,9 @@ in
       "Mod+Ctrl+Down" = "output-focus-down"
 
       # Workspaces
+      # Mod+Up/Down switch workspace (vertical window focus stays on Mod+K/J).
+      "Mod+Up" = "workspace-previous"
+      "Mod+Down" = "workspace-next"
       "Mod+1" = "workspace-switch 1"
       "Mod+2" = "workspace-switch 2"
       "Mod+3" = "workspace-switch 3"
