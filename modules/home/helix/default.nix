@@ -17,8 +17,8 @@ in
     programs.helix = {
       enable = true;
 
-      # Helix auto-detects LSP servers from PATH — this mirrors the servers
-      # enabled in the nixvim module so both editors cover the same languages.
+      # Helix auto-detects LSP servers from PATH — install every server the
+      # languages configured below need.
       extraPackages = with pkgs; [
         nixd
         rust-analyzer
@@ -74,7 +74,7 @@ in
           in
           [
             {
-              # Helix defaults to nil; nixd is what the nixvim module uses.
+              # Helix defaults to nil; pin nixd explicitly.
               name = "nix";
               language-servers = [ "nixd" ];
               formatter.command = "nixfmt";
@@ -179,7 +179,7 @@ in
 
           indent-guides.render = true;
 
-          # Show dotfiles in the picker (same as neovim's neo-tree setup).
+          # Show dotfiles in the picker.
           # Lives under editor since Helix 25.x.
           file-picker.hidden = false;
         };
