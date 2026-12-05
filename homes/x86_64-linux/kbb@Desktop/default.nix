@@ -46,6 +46,8 @@
     onlyoffice.enable = true;
     calibre.enable = true;
     artcraft.enable = true;
+    loupe.enable = true;
+    text-editor.enable = true;
     rustdesk.enable = true;
     mandara = {
       enable = true;

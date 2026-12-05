@@ -20,17 +20,16 @@ in
     ];
 
     # ~/.config/mimeapps.list is owned by Mandara Studio (Defaults), so it is
-    # not linked from the Nix store. Replace only the associations left
-    # behind by the removed COSMIC apps; leave every other choice alone.
+    # not linked from the Nix store. Replace only the PDF association left
+    # behind by the removed COSMIC reader; images and text are handled by the
+    # loupe and text-editor modules.
     home.activation.artcraftMimeDefaults = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       mimeapps="$HOME/.config/mimeapps.list"
-      if [ -f "$mimeapps" ] && ${pkgs.gnugrep}/bin/grep -qE 'com\.system76\.Cosmic(Viewer|Reader|Edit)\.desktop' "$mimeapps"; then
+      if [ -f "$mimeapps" ] && ${pkgs.gnugrep}/bin/grep -q 'com\.system76\.CosmicReader\.desktop' "$mimeapps"; then
         ${pkgs.gnused}/bin/sed -i \
-          -e 's|com\.system76\.CosmicViewer\.desktop|ai.storyteller.photocraft.desktop|g' \
           -e 's|com\.system76\.CosmicReader\.desktop|ai.storyteller.pdfcraft.desktop|g' \
-          -e 's|com\.system76\.CosmicEdit\.desktop|code.desktop|g' \
           "$mimeapps"
-        echo "artcraft: replaced COSMIC MIME defaults in $mimeapps"
+        echo "artcraft: replaced COSMIC PDF defaults in $mimeapps"
       fi
     '';
   };

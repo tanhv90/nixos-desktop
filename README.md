@@ -1,123 +1,66 @@
 # kbb's Desktop
 
-NixOS flake — one repo, modular config. Auto-discovers `modules/{nixos,home}/*`.
+NixOS flake for one desktop. Umbriel is the compositor, Mandara is the shell,
+and the COSMIC desktop is not installed. COSMIC Files remains as the file
+manager.
 
 ## Hardware
 
 | Component | Detail |
 |-----------|--------|
 | CPU | Intel i7-13700F |
-| GPU | NVIDIA RTX 3060 (proprietary, legacy_580) |
+| GPU | NVIDIA RTX 3060 (proprietary driver) |
 | RAM | 32GB DDR4 |
-| Disk | NVMe 0: ESP + swap + btrfs (`@`, `@home`) — NVMe 1: NTFS → `/mnt/data` |
+| Disk | NVMe 0: ESP + swap + btrfs (`@`, `@home`); NVMe 1: NTFS at `/mnt/data` |
 
-## Desktop session
+## Desktop
 
-Umbriel (wlroots compositor) is the only session this host installs, with
-Mandara as the shell (bar, dock, OSDs, notifications). The COSMIC desktop is
-not installed; `cosmic-files` is kept standalone as the file manager
-(`Mod+E`).
+| Piece | What it does |
+|-------|--------------|
+| Umbriel | Wayland compositor and session |
+| Mandara | Bar, dock, launcher, notifications, OSDs, lock screen |
+| Mandara Login | Login screen on greetd + cage |
+| `Mod+Return` | Open WezTerm |
+| `Mod` | Open Mandara launcher |
+| `Mod+E` | Open COSMIC Files |
 
-| Where | What |
-|-------|------|
-| `systems/.../Desktop` | `programs.umbriel.enable`, `services.displayManager.defaultSession = "umbriel"`, `programs.mandara.greeter.enable` (Mandara Login on greetd + cage) |
-| `modules/home/umbriel` | `~/.config/umbriel/config.toml`: Mandara autostart, its generated drop-in as an optional include, and the full keybind set (wezterm on `Mod+Return`, Mandara launcher on `Mod`) |
-| `modules/home/mandara` | the shell package, from Mandara's flake (binary cache) |
-| `modules/home/artcraft` | ArtCraft PhotoCraft and PdfCraft from nixpkgs, plus COSMIC MIME-default migration |
+## Apps
 
-Run `mandara setup --compositor umbriel` once inside the session to write
-`~/.config/mandara/generated/umbriel.toml` (the optional include picks it up
-live). Preview the login screen with `mandara greeter --demo`, restyle it in
-`mandara studio "login screen"`.
+| App | Purpose |
+|-----|---------|
+| COSMIC Files | File manager |
+| Loupe | Image viewer, default for image files |
+| PhotoCraft | Image editor with layers, masks, PSD/PSB support |
+| PdfCraft | PDF viewer and workbench, default for PDFs |
+| GNOME Text Editor | Simple text editor, default for text and Markdown |
+| VS Code | Code editor for projects |
+| WezTerm | Terminal |
+| Helix | Terminal text editor (`EDITOR=hx`) |
+| Yazi | Terminal file manager |
+| Firefox, Zen, Edge, Chrome, Vivaldi | Web browsers |
+| ONLYOFFICE | Word, spreadsheet, and presentation files |
+| Calibre | E-book library and reader |
+| mpv | Video and audio player |
+| OBS Studio | Screen recording and streaming |
+| Telegram, Discord | Messaging |
+| RustDesk | Remote desktop |
+| Proton VPN | VPN client |
+| 1Password | Password manager |
+| Droid, Claude Code/Desktop, OpenCode, Orca, Grok | AI development tools |
 
 ## Structure
 
 ```
 flake.nix
-├── systems/     → one folder per host (NixOS)
-├── homes/       → one folder per user@host (home-manager)
+├── systems/     NixOS hosts
+├── homes/       Home Manager users
 ├── modules/
-│   ├── nixos/   → system modules (auto-loaded)
-│   └── home/    → user modules (auto-loaded)
-└── secrets/     → SOPS-encrypted (age)
+│   ├── nixos/   system modules, auto-loaded
+│   └── home/    user modules, auto-loaded
+└── secrets/     SOPS-encrypted secrets
 ```
 
-Modules are auto-discovered — no manual imports. Each module exposes `kbb.<name>.enable = true`.
-
-## AI Tools
-
-Droid, Pi, Antigravity CLI, and OpenCode 2 all come directly from
-`github:numtide/llm-agents.nix` (no overlays). Each tool has its own toggle under the master `ai-tools.enable`:
-
-```nix
-kbb.ai-tools = {
-  enable = true;
-  droid.enable = true;             # Droid + daemon
-  pi.enable = true;                # Pi
-  antigravity-cli.enable = true;   # Antigravity CLI
-  dsh.enable = true;               # DeepSeek harness (dsh)
-  omp.enable = true;               # OMP agent
-  hermes-agent.enable = true;      # Hermes agent
-  orca.enable = true;              # Orca agent
-  grok.enable = true;              # Grok agent
-  claude-desktop.enable = true;    # Claude Desktop app
-  claude-code.enable = true;       # Claude Code
-  daemon.enable = true;            # Droid background service
-  daemon.remoteAccess = true;
-};
-
-# OpenCode 2 (serve daemon) — package from llm-agents.nix#opencode2.
-# Note: opencode2 dropped the --cors flag / "*" wildcard — set explicit
-# `cors` origins if a cross-origin web client needs access.
-kbb.opencode = {
-  enable = true;
-  port = 12121;
-  hostname = "0.0.0.0";
-  auth.passwordFile = "/run/secrets/opencode/password";
-};
-```
-
-## Flake Reference (vanilla, no snowfall-lib)
-
-```nix
-{
-  description = "kbb's Desktop NixOS configuration";
-
-  inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    home-manager = {
-      url = "github:nix-community/home-manager";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    # ... other inputs follow nixpkgs ...
-  };
-
-  outputs = { self, nixpkgs, home-manager, ... }@inputs: let
-    system = "x86_64-linux";
-    namespace = "kbb";
-  in {
-    nixosConfigurations.Desktop = nixpkgs.lib.nixosSystem {
-      inherit system;
-      specialArgs = { inherit inputs namespace; };
-      modules = [
-        ./systems/x86_64-linux/Desktop
-        ./modules/nixos                      # auto-loads all nixos modules
-        { nixpkgs.config.allowUnfree = true; }
-
-        home-manager.nixosModules.home-manager {
-          home-manager = {
-            useGlobalPkgs = true;
-            useUserPackages = true;
-            sharedModules = [ ./modules/home ];  # auto-loads all home modules
-            users.kbb = import ./homes/x86_64-linux/kbb@Desktop;
-            extraSpecialArgs = { inherit inputs namespace; };
-          };
-        }
-      ];
-    };
-  };
-}
-```
+Each module exposes `kbb.<name>.enable = true`.
 
 ## Usage
 
@@ -126,13 +69,9 @@ sudo nixos-rebuild switch --flake .#Desktop
 nix flake update
 ```
 
-## For a New Host
-
-Add `systems/x86_64-linux/<Host>/` and `homes/x86_64-linux/kbb@<Host>/`, enable only the modules you need in the host config.
-
 ## Docs
 
 - [Fresh install](docs/install.md)
 - [SOPS secrets](docs/sops.md)
 - [Chroot rebuild](docs/chroot-rebuild.md)
-- [GUI automation & computer-use](docs/computer-use.md) (Umbriel + Mandara)
+- [GUI automation and computer-use](docs/computer-use.md)
