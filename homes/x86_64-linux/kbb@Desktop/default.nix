@@ -45,6 +45,7 @@
     helix.enable = true;
     onlyoffice.enable = true;
     calibre.enable = true;
+    artcraft.enable = true;
     rustdesk.enable = true;
     mandara = {
       enable = true;

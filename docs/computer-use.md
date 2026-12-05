@@ -1,101 +1,132 @@
-# GUI Automation & Computer-Use on COSMIC Wayland
+# GUI Automation & Computer-Use on Umbriel Wayland
 
-Reference notes for driving GUI applications, capturing screenshots, and injecting mouse/keyboard input on this machine (`Desktop`).
+Reference notes for driving GUI applications, capturing screenshots, and
+injecting mouse/keyboard input on this machine (`Desktop`).
 
 ## Environment Summary
 
 | Property | Value |
 |----------|-------|
-| Compositor | COSMIC (`cosmic-comp`) on Wayland (`WAYLAND_DISPLAY=wayland-1`, Xwayland `DISPLAY=:1`) |
-| Total Canvas | `4480x1440` dual-monitor layout |
-| Left Monitor | `2560x1440` (`x = 0..2560`, `y = 0..1440`) |
-| Right Monitor | `1920x1440` (`x = 2560..4480`, `y = 0..1440`) |
+| Compositor | Umbriel (wlroots + SceneFX) on Wayland |
+| Shell | Mandara (bar, dock, launcher, OSDs, notifications) |
+| XWayland | Spawned by Umbriel's wrapper; only X11 clients see it |
 | Orca CLI Shim | `ORCA_CLI_COMMAND=/home/kbb/.config/orca/linux-orca-cli-shim/orca` |
-| GI / AT-SPI Python | `/nix/store/z81av5a19scxkg2jfp7rzz275lkc3xdk-python3-3.14.8-env/bin/python3.14` (`Atspi`, `Gdk`, `GdkPixbuf`) |
+| Portals | `xdg-desktop-portal-umbriel` (ScreenCast, Screenshot, GlobalShortcuts, InputCapture), GTK (FileChooser, Settings), GNOME Keyring (Secret) |
+
+Query the current output layout instead of assuming monitor coordinates:
+
+```bash
+mandara msg display list
+mandara msg compositor monitors
+```
 
 ---
 
-## 1. Limitations of `orca computer` on COSMIC Wayland
+## 1. Limitations of `orca computer` on Umbriel Wayland
 
-1. **AT-SPI Visibility (`list apps`, `window list`, `snapshot`)**:
-   - `orca-computer-use-linux` discovers applications via AT-SPI (`Atspi.get_desktop(0)`). Note: the subcommands are `orca computer list apps` and `orca computer window list` (`list windows` is not a valid subcommand).
-   - Native GTK/Qt apps register automatically, but Electron/Chromium apps (especially AppImages running inside `appimage-run` / `bwrap`, or browsers running natively on Wayland without accessibility flags) frequently do not appear on the AT-SPI bus unless launched with `--force-renderer-accessibility` or `ACCESSIBILITY_ENABLED=1`.
+1. **AT-SPI visibility (`list apps`, `window list`, `snapshot`)**:
+   - `orca-computer-use-linux` discovers applications through AT-SPI
+     (`Atspi.get_desktop(0)`). The subcommands are `orca computer list apps`
+     and `orca computer window list` (`list windows` is not valid).
+   - Native GTK/Qt apps register automatically, but Electron/Chromium apps
+     (including AppImages running through `appimage-run` or `bwrap`) often do
+     not appear unless launched with `--force-renderer-accessibility` or
+     `ACCESSIBILITY_ENABLED=1`.
 2. **Screenshots (`orca computer screenshot`)**:
-   - Built-in screenshot commands in `orca-computer-use-linux` rely on X11 `Gdk.pixbuf_get_from_window()` and fail on Wayland.
-3. **X11 Input Tools (`xdotool`)**:
-   - `xdotool` only sees Xwayland windows and cannot move the global Wayland cursor or send input to native Wayland clients.
+   - Its built-in screenshot path uses X11 `Gdk.pixbuf_get_from_window()` and
+     fails on Wayland.
+3. **X11 input tools (`xdotool`)**:
+   - `xdotool` only sees Xwayland windows. It cannot move the global Wayland
+     cursor or send input to native Wayland clients.
+
+Use Mandara for screenshots and window discovery, and `/dev/uinput` for
+input.
 
 ---
 
 ## 2. Capturing Screenshots (Non-Interactive)
 
-Calling `org.freedesktop.portal.Screenshot` through the generic `xdg-desktop-portal` frontend can block waiting for interactive confirmation. Calling the **COSMIC portal backend** (`org.freedesktop.impl.portal.desktop.cosmic`) directly over D-Bus captures the entire `4480x1440` desktop immediately with no prompt:
+Mandara takes a screenshot without a portal permission dialog:
 
 ```bash
-timeout 5 busctl --user call \
-  org.freedesktop.impl.portal.desktop.cosmic \
-  /org/freedesktop/portal/desktop \
-  org.freedesktop.impl.portal.Screenshot \
-  Screenshot ossa{sv} \
-  "/org/freedesktop/portal/desktop/request/1/req1" "" "" \
-  2 "interactive" b false "modal" b false
+mandara msg screenshot screen             # immediate, all outputs
+mandara msg screenshot window             # focused window
+mandara msg screenshot region             # snipping overlay
+mandara msg screenshot screen --delay 3   # countdown first
 ```
 
-This returns a `file:////tmp/screenshot-XXXXXX.png` URI (`4480x1440`).
+The PNG is written to `~/Pictures/Screenshots/` and copied to the clipboard.
+The command prints the path and dimensions.
 
-### Cropping Per Monitor with `GdkPixbuf`
+The same capture is available over D-Bus through
+`org.freedesktop.impl.portal.desktop.umbriel`. GTK's portal remains the
+fallback for file chooser and settings. Do not call the COSMIC portal; the
+COSMIC desktop and its portal backend are no longer installed.
+
+Check which portal implementations are running:
 
 ```bash
-/nix/store/z81av5a19scxkg2jfp7rzz275lkc3xdk-python3-3.14.8-env/bin/python3.14 -c '
+busctl --user list | rg 'portal'
+```
+
+### Cropping a Screenshot
+
+```bash
+python3 - <<'PY'
 import gi
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf
 
-pb = GdkPixbuf.Pixbuf.new_from_file("/tmp/screenshot-XXXXXX.png")
-# Left monitor (2560x1440)
-pb.new_subpixbuf(0, 0, 2560, 1440).savev("/tmp/left-monitor.png", "png", [], [])
-# Right monitor (1920x1440)
-pb.new_subpixbuf(2560, 0, 1920, 1440).savev("/tmp/right-monitor.png", "png", [], [])
-'
+pb = GdkPixbuf.Pixbuf.new_from_file("/path/to/screenshot.png")
+pb.new_subpixbuf(0, 0, 1280, 720).savev("/tmp/crop.png", "png", [], [])
+PY
 ```
 
 ---
 
 ## 3. Injecting Mouse & Keyboard Input via `/dev/uinput`
 
-`cosmic-comp` uses `libinput` for physical and virtual input devices. `/dev/uinput` is accessible without `sudo`, but `libinput` will silently ignore a virtual device unless `udevd`'s `input_id` builtin classifies it as a valid mouse (`ID_INPUT_MOUSE=1`) or keyboard (`ID_INPUT_KEYBOARD=1`).
+Umbriel receives input through `libinput`. `/dev/uinput` is accessible
+without `sudo`, but `libinput` silently ignores a virtual device unless
+`udev`'s `input_id` builtin classifies it as a valid mouse
+(`ID_INPUT_MOUSE=1`) or keyboard (`ID_INPUT_KEYBOARD=1`).
 
 ### Critical `udev` & `libinput` Rules
 
 1. **Never mix `EV_ABS` and keyboard keys on one device**:
-   - A hybrid device with `ABS_X`/`ABS_Y` (`PROP=0`) and only a handful of keyboard keys is tagged with **neither** `ID_INPUT_MOUSE=1` nor `ID_INPUT_KEYBOARD=1` by `udev`, causing `cosmic-comp` to ignore all events from it.
-   - Always create **separate** `/dev/uinput` file descriptors for relative mouse, absolute mouse, and keyboard.
+   - A hybrid device with `ABS_X`/`ABS_Y` and only a handful of keyboard
+     keys is tagged with neither `ID_INPUT_MOUSE=1` nor
+     `ID_INPUT_KEYBOARD=1`, so the compositor ignores it.
+   - Create separate file descriptors for relative mouse, absolute mouse,
+     and keyboard.
 2. **Required capability bits per device**:
-   - **Relative Mouse (`ID_INPUT_MOUSE=1`)**:
+   - **Relative mouse (`ID_INPUT_MOUSE=1`)**:
      - `EV_SYN | EV_KEY | EV_REL`
      - Keys: `BTN_LEFT..BTN_TASK` (`0x110..0x114`)
-     - Relative axes: `REL_X` (`0x00`), `REL_Y` (`0x01`)
-   - **Absolute Mouse (`ID_INPUT_MOUSE=1`)**:
+     - Axes: `REL_X` (`0x00`), `REL_Y` (`0x01`)
+   - **Absolute mouse (`ID_INPUT_MOUSE=1`)**:
      - `EV_SYN | EV_KEY | EV_ABS`
      - Property bit: `UI_SET_PROPBIT` set to `INPUT_PROP_DIRECT` (`0x01`)
-     - Keys: `BTN_LEFT..BTN_TASK` (`0x110..0x114`) only (no keyboard keys)
-     - Absolute axes: `ABS_X` (`0..width`), `ABS_Y` (`0..height`)
+     - Keys: `BTN_LEFT..BTN_TASK` only (no keyboard keys)
+     - Axes: `ABS_X` (`0..width`), `ABS_Y` (`0..height`)
    - **Keyboard (`ID_INPUT_KEYBOARD=1`)**:
      - `EV_SYN | EV_KEY | EV_REP`
-     - Keys: enable all standard keycodes `1..248` (`input_id` requires a full keyboard bitmask of at least 32 standard keys to set `ID_INPUT_KEYBOARD=1`).
-3. **Wait for `udev` and `cosmic-comp` registration**:
-   - After calling `ioctl(fd, UI_DEV_CREATE)`, run `udevadm settle` and sleep `~0.8–1.0s` before writing events. Emitting events immediately after `UI_DEV_CREATE` drops them before `cosmic-comp` opens the `/dev/input/event*` node.
-   - Verify classification if needed with `udevadm info -q property -n /dev/input/eventX`.
+     - Enable standard keycodes `1..248` so the keyboard bitmask is large
+       enough for `udev` to classify it.
+3. **Wait for `udev` and Umbriel registration**:
+   - After `ioctl(fd, UI_DEV_CREATE)`, run `udevadm settle` and sleep about
+     one second before emitting events. Events sent immediately are dropped
+     before Umbriel opens the `/dev/input/event*` node.
+   - Verify classification with `udevadm info -q property -n /dev/input/eventX`.
 
-### Multi-Monitor Coordinate Mapping in `cosmic-comp`
+### Multi-Monitor Coordinates
 
-`cosmic-comp` maps `PointerMotionAbsoluteEvent` (`EV_ABS`) to the **currently active output** (`geo.loc + event.position_transformed(geo.size)`), not the full `4480x1440` desktop:
-
-1. Use the **relative mouse** (`EV_REL`) to push the cursor onto the target monitor so it becomes the active output:
-   - Left monitor (`2560x1440`): send repeated `REL_X = -150` events.
-   - Right monitor (`1920x1440`): send repeated `REL_X = +150` events.
-2. Configure the **absolute mouse** (`EV_ABS`) with `absmax` matching that monitor's dimensions (`2560x1440` for left, `1920x1440` for right).
-3. Send `ABS_X = x`, `ABS_Y = y` in that monitor's local pixel coordinates (`0..width`, `0..height`).
+Coordinates are logical pixels from the top-left of each output; query the
+layout with `mandara msg display list` or `mandara msg compositor monitors`.
+An absolute device's `absmax` must match the output it targets. If the
+cursor does not land where expected, move it with relative events first and
+take a screenshot to confirm the active output. Do not assume a fixed canvas
+size.
 
 ### Reusable Python `/dev/uinput` Template
 
@@ -132,7 +163,7 @@ def tap_key(fd, key):
     emit(fd, EV_KEY, key, 1); syn(fd); time.sleep(0.03)
     emit(fd, EV_KEY, key, 0); syn(fd); time.sleep(0.04)
 
-def create_devices(mon_w=1920, mon_h=1440):
+def create_devices(mon_w=1920, mon_h=1080):
     # 1. Relative mouse
     fd_rel = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
     for ev in (EV_SYN, EV_KEY, EV_REL):
@@ -144,7 +175,7 @@ def create_devices(mon_w=1920, mon_h=1440):
     fcntl.ioctl(fd_rel, UI_DEV_SETUP, struct.pack("HHHH80sI", 0x03, 0xbeef, 0xdead, 1, b"virt-rel-mouse", 0))
     fcntl.ioctl(fd_rel, UI_DEV_CREATE)
 
-    # 2. Direct absolute mouse (for the target monitor dimensions)
+    # 2. Direct absolute mouse (match the target output)
     fd_abs = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
     for ev in (EV_SYN, EV_KEY, EV_ABS):
         fcntl.ioctl(fd_abs, UI_SET_EVBIT, ev)
@@ -173,15 +204,20 @@ def create_devices(mon_w=1920, mon_h=1440):
 
 ---
 
-## 4. Raising & Focusing Windows on COSMIC Wayland
+## 4. Raising & Focusing Windows
 
-Because Wayland prevents background clients from stealing focus without a compositor activation token (`xdg_activation_v1`):
+Wayland prevents background clients from stealing focus without an
+activation token (`xdg_activation_v1`).
 
-- **AT-SPI apps**: Use `orca computer focus --app "<AppName>"` if the app appears in `orca computer list apps`.
-- **Any app on the COSMIC top panel**: Both monitors render the COSMIC top bar (`y = 0..36`) with the `cosmic-app-list` dock icons centered around `y = 18`. Clicking an app's icon in the top panel invokes `zcosmic_toplevel_manager_v1` inside `cosmic-panel` to raise that window.
-- **Cross-monitor activation caveat**:
-  - Clicking an app's icon in the top panel on one monitor raises the window on **whichever monitor that window already lives on** (for example, clicking an icon in the right monitor's top panel may raise the window on the left monitor `2560x1440`).
-  - After clicking the top-panel icon, always check both monitors (`0..2560` and `2560..4480`) in a screenshot to see where the window surfaced, then move the relative mouse (`EV_REL`) onto that monitor, set the absolute mouse `absmax` to that monitor's resolution (`2560x1440` or `1920x1440`), and click inside the window before sending keyboard shortcuts (`Ctrl+T`, typing, etc.) so Wayland keyboard focus is bound to that window.
-- **Finding top-bar icon `x` coordinates**:
-  - The dock icons in `cosmic-app-list` sit along `y = 18` starting around `x = 215` with `~40px` spacing between icon centers (e.g., `x = 226`, `266`, `308`, `350`, `390`, `430`, ...).
-  - You can inspect exact icon bounds along `y = 18` from any cropped monitor screenshot using `GdkPixbuf` pixel sampling.
+- **AT-SPI apps**: use `orca computer focus --app "<AppName>"` when the app
+  appears in `orca computer list apps`.
+- **Mandara launcher and dock**: `mandara msg launcher toggle` opens the
+  launcher, `mandara msg dock status` lists pinned and running apps, and
+  `mandara msg compositor clients` lists every window the compositor sees.
+- **Cross-monitor caveat**: a window may be raised on the output where it
+  already lives. Take a screenshot after focusing, query the layout with
+  `mandara msg display list`, then move the pointer onto that output before
+  sending keyboard shortcuts.
+- **Keyboard focus**: click inside the target window before typing. Wayland
+  keyboard focus follows the window that received the click, not a global
+  cursor position.

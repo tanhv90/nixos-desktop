@@ -52,7 +52,7 @@ in
       # Applications and session
       "Mod+Return" = { action = "spawn ${lib.getExe pkgs.wezterm}", repeat = false }
       "Mod" = "spawn mandara msg launcher toggle"
-      # File manager (COSMIC Files)
+      # File manager (COSMIC Files, installed without the COSMIC desktop)
       "Mod+E" = { action = "spawn cosmic-files", repeat = false }
       "Mod+Q" = { action = "window-close", repeat = false }
       "Mod+Escape" = "session-quit"

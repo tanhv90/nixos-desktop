@@ -37,8 +37,8 @@ in
       default = true;
       description = ''
         Start Mandara as a systemd user service with the graphical session.
-        COSMIC brings up graphical-session.target and exports WAYLAND_DISPLAY,
-        so this replaces adding it to COSMIC Settings → Startup applications.
+        Umbriel brings up graphical-session.target and exports WAYLAND_DISPLAY,
+        so this replaces adding it to the compositor's autostart list.
       '';
     };
   };

@@ -63,20 +63,15 @@
     networkmanager.enable = true;
   };
 
-  # Umbriel (wlroots compositor) is the session this machine logs into.
-  # COSMIC stays installed on purpose: its module supplies the portals and
-  # session services, and it remains selectable in the greeter as a fallback.
-  # Nothing from it runs unless you pick the COSMIC session at login. To drop
-  # it completely, set services.desktopManager.cosmic.enable = false and
-  # remove "cosmic" from the session list below.
+  # Umbriel (wlroots compositor) is the only desktop session on this machine.
+  # COSMIC is not installed; cosmic-files is kept as the file manager.
   programs.umbriel.enable = true;
-  services.desktopManager.cosmic.enable = true;
   services.displayManager.defaultSession = "umbriel";
 
   # Login screen: Mandara Login (GPUI, greetd + cage) instead of a TUI.
   # The module wires greetd itself, registers the `mandara-lock` PAM service,
   # and defaults the fonts/services/portal pieces to what Mandara's Studio
-  # expects (all mkDefault, so the COSMIC desktop module keeps its choices).
+  # expects.
   # The package is pinned to the flake's cached build: the module default
   # would compile the shell with our nixpkgs.
   programs.mandara = {
@@ -85,9 +80,24 @@
     greeter.enable = true;
   };
 
-  # Portals: the cosmic desktop module configures xdg.portal with
-  # xdg-desktop-portal-cosmic + -gtk; programs.umbriel adds
-  # xdg-desktop-portal-umbriel for screen sharing under Umbriel.
+  # Desktop services and defaults that the COSMIC module used to supply.
+  # Mandara's NixOS module already enables polkit, accounts-daemon, geoclue2,
+  # udisks2, upower, power-profiles-daemon and gnome-keyring.
+  services.gvfs.enable = true;
+  services.libinput.enable = true;
+  services.system76-scheduler.enable = true;
+  services.switcherooControl.enable = true;
+  security.polkit.enablePkexecWrapper = true;
+  xdg.sounds.enable = true;
+  xdg.icons.fallbackCursorThemes = [ "Adwaita" ];
+  qt = {
+    enable = true;
+    platformTheme = "qt5ct";
+  };
+
+  # Portals: programs.umbriel configures xdg.portal with
+  # xdg-desktop-portal-umbriel (plus GTK for file chooser/Secret) and Mandara
+  # supplies the GTK fallback. There is no COSMIC portal anymore.
 
   # Audio (PipeWire)
   security.rtkit.enable = true;
@@ -252,6 +262,14 @@
     lm_sensors
     smartmontools
     wl-clipboard-rs
+
+    # Kept from the COSMIC module now that the desktop itself is gone.
+    adwaita-icon-theme
+    cosmic-files
+    hicolor-icon-theme
+    playerctl
+    pulseaudio # provides pactl for PipeWire
+    xdg-user-dirs
   ];
 
   system.stateVersion = "24.11";
