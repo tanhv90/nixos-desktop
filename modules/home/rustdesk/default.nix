@@ -7,33 +7,21 @@
 }:
 let
   cfg = config.${namespace}.rustdesk;
-  package = pkgs.rustdesk-flutter.overrideAttrs (prev: {
-    # rustdesk 1.5.0 gained a libsodium-sys dependency; the pinned
-    # nixpkgs still lacks it in buildInputs. Ported from nixpkgs master.
-    buildInputs = prev.buildInputs ++ [ pkgs.libsodium ];
-  });
 in
 {
   options.${namespace}.rustdesk = {
-    enable = lib.mkEnableOption "RustDesk remote desktop";
+    enable = lib.mkEnableOption "RustDesk remote desktop client";
   };
 
   config = lib.mkIf cfg.enable {
-    home.packages = [ package ];
-
-    # Background server so incoming connections work without opening the GUI.
-    systemd.user.services.rustdesk = {
-      Unit = {
-        Description = "RustDesk remote desktop server";
-        After = [ "graphical-session.target" ];
-        PartOf = [ "graphical-session.target" ];
-      };
-      Service = {
-        ExecStart = "${package}/bin/rustdesk --server";
-        Restart = "on-failure";
-        RestartSec = 5;
-      };
-      Install.WantedBy = [ "graphical-session.target" ];
-    };
+    # GUI/tray only. The session `--server` is spawned by the root
+    # `rustdesk --service` unit (modules/nixos/rustdesk), which is also what
+    # makes Wayland input work; installing a user unit here would make the two
+    # kill each other's server.
+    #
+    # No override: nixpkgs' rustdesk-flutter already carries the libsodium
+    # buildInput that this module used to patch in, and the plain package hits
+    # cache.nixos.org instead of rebuilding Flutter + Rust locally.
+    home.packages = [ pkgs.rustdesk-flutter ];
   };
 }

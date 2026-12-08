@@ -36,6 +36,7 @@
     appimage.enable = true;
     cups.enable = true;
     ssh.enable = true;
+    rustdesk.enable = true; # root --service, required for remote input on Wayland
     sunshine.enable = true;
     steam.enable = true;
     fonts.enable = true;
