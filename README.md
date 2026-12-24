@@ -1,8 +1,7 @@
 # kbb's Desktop
 
 NixOS flake for one desktop. Umbriel is the compositor, Mandara is the shell,
-and the COSMIC desktop is not installed. COSMIC Files remains as the file
-manager.
+and the COSMIC desktop is not installed. Luciole is the file manager.
 
 ## Hardware
 
@@ -22,13 +21,13 @@ manager.
 | Mandara Login | Login screen on greetd + cage |
 | `Mod+Return` | Open WezTerm |
 | `Mod` | Open Mandara launcher |
-| `Mod+E` | Open COSMIC Files |
+| `Mod+E` | Open Luciole |
 
 ## Apps
 
 | App | Purpose |
 |-----|---------|
-| COSMIC Files | File manager |
+| Luciole | File manager |
 | Loupe | Image viewer, default for image files |
 | PhotoCraft | Image editor with layers, masks, PSD/PSB support |
 | PdfCraft | PDF viewer and workbench, default for PDFs |
@@ -47,6 +46,7 @@ manager.
 | Proton VPN | VPN client |
 | 1Password | Password manager |
 | Droid, Claude Code/Desktop, OpenCode, Orca, Grok | AI development tools |
+| Infinitary | AI studio with a first mate and crew |
 
 ## Structure
 

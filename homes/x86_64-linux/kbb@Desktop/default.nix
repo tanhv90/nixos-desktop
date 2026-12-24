@@ -45,10 +45,14 @@
     helix.enable = true;
     onlyoffice.enable = true;
     calibre.enable = true;
+    blender.enable = true;
     artcraft.enable = true;
+    infinitary.enable = true;
     loupe.enable = true;
+    luciole.enable = true;
     text-editor.enable = true;
     rustdesk.enable = true;
+    tailremote.enable = true;
     mandara = {
       enable = true;
       # Started by Umbriel's autostart (modules/home/umbriel) instead of a

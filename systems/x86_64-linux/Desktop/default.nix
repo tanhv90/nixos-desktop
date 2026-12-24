@@ -11,6 +11,7 @@
     inputs.sops-nix.nixosModules.sops
     inputs.fcitx5-lotus.nixosModules.fcitx5-lotus
     inputs.mandara.nixosModules.default
+    inputs.luciole.nixosModules.default
     ./hardware.nix
     ./disk.nix
   ];
@@ -62,10 +63,11 @@
   networking = {
     hostName = "Desktop";
     networkmanager.enable = true;
+    firewall.allowedTCPPorts = [ 47623 ];
   };
 
   # Umbriel (wlroots compositor) is the only desktop session on this machine.
-  # COSMIC is not installed; cosmic-files is kept as the file manager.
+  # COSMIC is not installed; Luciole is the file manager.
   programs.umbriel.enable = true;
   services.displayManager.defaultSession = "umbriel";
 
@@ -80,6 +82,11 @@
     package = inputs.mandara.packages.${pkgs.stdenv.hostPlatform.system}.mandara;
     greeter.enable = true;
   };
+
+  # Luciole (Noctalia's Wayland file manager) replaces COSMIC Files.
+  # The module only installs the package; GVfs below provides Trash and
+  # remote mounts.
+  programs.luciole.enable = true;
 
   # Desktop services and defaults that the COSMIC module used to supply.
   # Mandara's NixOS module already enables polkit, accounts-daemon, geoclue2,
@@ -242,10 +249,12 @@
       extra-substituters = [
         "https://cache.numtide.com"
         "https://mandara.cachix.org"
+        "https://noctalia.cachix.org"
       ];
       extra-trusted-public-keys = [
         "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
         "mandara.cachix.org-1:oOp26vScHzVwCDKAGScpvgPFE8r06UQpDyCdA5u1gh8="
+        "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
       ];
     };
   };
@@ -266,7 +275,6 @@
 
     # Kept from the COSMIC module now that the desktop itself is gone.
     adwaita-icon-theme
-    cosmic-files
     hicolor-icon-theme
     playerctl
     pulseaudio # provides pactl for PipeWire

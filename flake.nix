@@ -57,6 +57,11 @@
     # lock builds, which is what mandara.cachix.org has prebuilt. Following
     # our nixpkgs would compile the whole Rust shell from source.
     mandara.url = "github:theHamdiz/mandara";
+
+    # Luciole file manager, evaluated against its own pinned nixpkgs so it
+    # matches the prebuilt binaries on noctalia.cachix.org. The `cachix`
+    # branch is the latest commit CI has actually cached.
+    luciole.url = "github:noctalia-dev/luciole/cachix";
   };
 
   outputs =
@@ -66,9 +71,8 @@
       # Module namespace — modules/{nixos,home}/* open options under
       # config.${namespace}.<name> (previously handled by snowfall-lib).
       namespace = "kbb";
-    in
-    {
-      nixosConfigurations.Desktop = nixpkgs.lib.nixosSystem {
+
+      mkDesktop = extraModules: nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = {
           inherit inputs namespace;
@@ -106,7 +110,10 @@
               };
             };
           }
-        ];
+        ] ++ extraModules;
       };
+    in
+    {
+      nixosConfigurations.Desktop = mkDesktop [ ];
     };
 }
